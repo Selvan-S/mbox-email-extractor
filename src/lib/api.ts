@@ -22,13 +22,55 @@ async function readError(res: Response): Promise<string> {
   }
 }
 
-/** Upload an .mbox file and get back the available fields + a preview. */
-export async function uploadMbox(file: File): Promise<UploadResult> {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await fetch("/api/upload", { method: "POST", body: form });
-  if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as UploadResult;
+/** Upload progress phases: sending bytes, then waiting for the server to parse. */
+export type UploadPhase = "uploading" | "parsing";
+
+/**
+ * Upload an .mbox file and get back the available fields + a preview.
+ *
+ * Uses XMLHttpRequest (not fetch) so we can report real upload progress. Once
+ * the request body is fully sent, the phase flips to "parsing" while the server
+ * decodes the emails.
+ */
+export function uploadMbox(
+  file: File,
+  onProgress?: (phase: UploadPhase, percent: number) => void,
+): Promise<UploadResult> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("file", file);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload");
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        onProgress?.("uploading", Math.round((e.loaded / e.total) * 100));
+      }
+    };
+    // Body fully sent → server is now parsing.
+    xhr.upload.onload = () => onProgress?.("parsing", 100);
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText) as UploadResult);
+        } catch {
+          reject(new Error("Received an invalid response from the server."));
+        }
+        return;
+      }
+      let message = `Request failed (${xhr.status}).`;
+      try {
+        message = (JSON.parse(xhr.responseText) as ApiErrorBody).error?.message ?? message;
+      } catch {
+        /* keep default */
+      }
+      reject(new Error(message));
+    };
+    xhr.onerror = () => reject(new Error("Network error during upload."));
+    xhr.send(form);
+  });
 }
 
 export interface GenerateOptions {

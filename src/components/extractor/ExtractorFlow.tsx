@@ -19,8 +19,15 @@ import { UploadDropzone } from "./UploadDropzone";
 import { HowToUse } from "./HowToUse";
 import { ColumnPicker } from "./ColumnPicker";
 import { CustomRules, type RuleDraft } from "./CustomRules";
-import { downloadBlob, generateExcel, uploadMbox, type UploadResult } from "@/lib/api";
+import {
+  downloadBlob,
+  generateExcel,
+  uploadMbox,
+  type UploadPhase,
+  type UploadResult,
+} from "@/lib/api";
 import { formatDateTime } from "@/lib/extract/fields";
+import { cn } from "@/lib/utils";
 
 const DEFAULT_FIELDS = ["from_email", "to", "subject", "date", "body_text"];
 
@@ -28,6 +35,7 @@ export function ExtractorFlow() {
   const [result, setResult] = useState<UploadResult | null>(null);
   const [fileName, setFileName] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ phase: UploadPhase; percent: number } | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,8 +59,9 @@ export function ExtractorFlow() {
   async function handleUpload(file: File) {
     setError(null);
     setUploading(true);
+    setProgress({ phase: "uploading", percent: 0 });
     try {
-      const data = await uploadMbox(file);
+      const data = await uploadMbox(file, (phase, percent) => setProgress({ phase, percent }));
       setResult(data);
       setFileName(file.name);
       const available = new Set(data.availableFields.map((f) => f.key));
@@ -61,6 +70,7 @@ export function ExtractorFlow() {
       setError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
       setUploading(false);
+      setProgress(null);
     }
   }
 
@@ -122,8 +132,11 @@ export function ExtractorFlow() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <UploadDropzone onFile={handleUpload} disabled={uploading} />
-            {uploading && <p className="mt-3 text-sm text-muted-foreground">Parsing emails…</p>}
+            {uploading && progress ? (
+              <UploadProgress phase={progress.phase} percent={progress.percent} />
+            ) : (
+              <UploadDropzone onFile={handleUpload} disabled={uploading} />
+            )}
             {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
             <p className="mt-3 text-xs text-muted-foreground">
               🔒 Your file is parsed in memory for this session and cleared automatically after 30
@@ -258,6 +271,7 @@ export function ExtractorFlow() {
 
       <div className="flex items-center gap-4">
         <Button onClick={handleGenerate} disabled={!canGenerate || generating}>
+          {generating && <Spinner />}
           {generating ? "Generating…" : "Generate Excel"}
         </Button>
         {!canGenerate && (
@@ -265,6 +279,47 @@ export function ExtractorFlow() {
         )}
         {error && <span className="text-sm text-destructive">{error}</span>}
       </div>
+    </div>
+  );
+}
+
+/** Small inline spinner using border animation (no icon dependency). */
+function Spinner({ className }: { className?: string }) {
+  return (
+    <span
+      role="status"
+      aria-label="Loading"
+      className={cn(
+        "inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent",
+        className,
+      )}
+    />
+  );
+}
+
+/** Determinate upload bar that flips to an indeterminate parsing state. */
+function UploadProgress({ phase, percent }: { phase: UploadPhase; percent: number }) {
+  const isUploading = phase === "uploading";
+  return (
+    <div className="flex flex-col items-center gap-3 py-6 text-center">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <Spinner />
+        {isUploading ? `Uploading… ${percent}%` : "Parsing emails…"}
+      </div>
+      <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-muted">
+        <div
+          className={cn(
+            "h-full rounded-full bg-primary transition-all duration-200",
+            !isUploading && "animate-pulse",
+          )}
+          style={{ width: isUploading ? `${percent}%` : "100%" }}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {isUploading
+          ? "Sending your file to the server…"
+          : "Reading and decoding messages — this can take a moment for large files."}
+      </p>
     </div>
   );
 }

@@ -1,0 +1,27 @@
+From 1@example Wed Jan 10 10:00:00 2024
+From: Sender One <one@example.com>
+To: alice@example.com
+Subject: Order 12345
+Date: Wed, 10 Jan 2024 10:00:00 +0000
+Message-ID: <m1@example.com>
+X-Gmail-Labels: Inbox,Orders
+
+Your Order #12345 is shipped.
+
+From 2@example Thu Feb 15 09:00:00 2024
+From: Sender Two <two@example.com>
+To: bob@example.com, alice@example.com
+Subject: Hello
+Date: Thu, 15 Feb 2024 09:00:00 +0000
+Message-ID: <m2@example.com>
+
+Just saying hello. From the team.
+
+From 3@example Wed Mar 20 14:30:00 2024
+From: Sender Three <three@example.com>
+To: alice@example.com
+Subject: Invoice
+Date: Wed, 20 Mar 2024 14:30:00 +0000
+Message-ID: <m3@example.com>
+
+Invoice attached.
